@@ -4,7 +4,7 @@ from typing import Literal, Optional
 from pydantic import BaseModel, Field
 
 
-# ── PersonaContext — Core Shopper Profile ─────────────────────────────────────
+# PersonaContext — Core Shopper Profile
 
 class PersonaContext(BaseModel):
     """
@@ -27,7 +27,7 @@ class PersonaContext(BaseModel):
     detected_market: str = "amazon.com"
 
 
-# ── Raw Profile Signals (intermediate, before synthesis) ──────────────────────
+# Raw Profile Signals (intermediate, before synthesis)
 
 class PurchaseSignal(BaseModel):
     category: str
@@ -57,7 +57,7 @@ class ProfileSignals(BaseModel):
     scrape_success: bool = False
 
 
-# ── Request Models ─────────────────────────────────────────────────────────────
+# Request Models
 
 class AnalyzeRequest(BaseModel):
     target_asin: str = Field(..., min_length=10, max_length=10, pattern=r"^[A-Z0-9]{10}$")
@@ -74,7 +74,7 @@ class MarketSizeRequest(BaseModel):
     category: Optional[str] = None
 
 
-# ── Data Models ────────────────────────────────────────────────────────────────
+# Data Models
 
 class ProductData(BaseModel):
     asin: str

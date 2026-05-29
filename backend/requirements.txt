@@ -19,3 +19,6 @@ voyageai>=0.2
 
 # Async
 anyio>=4.0
+
+# Monitoring
+sentry-sdk[fastapi]

@@ -1,7 +1,3 @@
-"""
-FastAPI Application Entry Point
-Amazon Rufus Digital Twin & AEO Diagnostics Platform — Backend
-"""
 from __future__ import annotations
 
 import logging
@@ -18,6 +14,13 @@ logging.basicConfig(
     format="%(asctime)s | %(levelname)-8s | %(name)s | %(message)s",
 )
 
+import sentry_sdk
+
+sentry_sdk.init(
+    dsn="https://2949b557400e116fbb8b45f14f5debce@o4511459766632448.ingest.de.sentry.io/4511471027552336",
+    send_default_pii=True,
+)
+
 app = FastAPI(
     title="Rufus Twin API",
     description="Amazon Rufus Digital Twin — AEO Diagnostics & Market Sizing",
@@ -26,7 +29,7 @@ app = FastAPI(
     redoc_url="/redoc",
 )
 
-# ── CORS ──────────────────────────────────────────────────────────────────────
+# CORS
 origins = [o.strip() for o in settings.allowed_origins.split(",")]
 app.add_middleware(
     CORSMiddleware,
@@ -36,13 +39,13 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# ── Routers ───────────────────────────────────────────────────────────────────
+# Routers
 app.include_router(analyze.router)
 app.include_router(market.router)
 app.include_router(profile.router)
 
 
-# ── Health Check ──────────────────────────────────────────────────────────────
+# Health Check
 @app.get("/health", response_model=HealthResponse, tags=["health"])
 async def health() -> HealthResponse:
     return HealthResponse()

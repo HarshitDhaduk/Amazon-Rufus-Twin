@@ -154,7 +154,7 @@ async def extract_asin_data(asin: str) -> ProductData:
 
 
 async def _extract_via_rainforest(asin: str, api_key: str) -> ProductData:
-    """Extract product data using Rainforest API (Gold Standard Amazon Scraper)."""
+    """Extract product data using Rainforest API"""
     base_url = "https://api.rainforestapi.com/request"
     params_product = {
         "api_key": api_key,

@@ -4,7 +4,7 @@ from typing import Optional
 from pydantic import BaseModel, Field
 
 
-# ── Sub-models ─────────────────────────────────────────────────────────────────
+# Sub-models
 
 class ScoreSection(BaseModel):
     score: float = Field(..., ge=0, le=100)
@@ -46,7 +46,7 @@ class MarketEstimate(BaseModel):
     products_breakdown: list[ProductBreakdown] = Field(default_factory=list)
 
 
-# ── Response Models ────────────────────────────────────────────────────────────
+# Response Models
 
 class AnalyzeResponse(BaseModel):
     recommendation: str
