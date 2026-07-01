@@ -88,6 +88,11 @@ function AnalyzePage() {
       return;
     }
 
+    // AbortController cancels the underlying fetch reader on unmount so we
+    // don't leak a long-running SSE connection when the user navigates away
+    // mid-analysis.
+    const controller = new AbortController();
+
     streamAnalysis(
       {
         target_asin: target,
@@ -121,8 +126,16 @@ function AnalyzePage() {
         onDone: () => {
           setStatus("done");
         },
-      }
+      },
+      controller.signal,
     );
+
+    return () => {
+      controller.abort();
+    };
+    // Search-params-driven analysis: the effect intentionally reads its inputs
+    // once at mount. The URL is the source of truth — a change is expected to
+    // remount the page via <Suspense fallback> in the wrapper below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -156,21 +169,21 @@ function AnalyzePage() {
 
         {/* Status Banner */}
         {status !== "done" && !error && (
-          <div className={styles.statusBanner}>
-            <div className="pulse-dot" />
+          <div className={styles.statusBanner} role="status" aria-live="polite">
+            <div className="pulse-dot" aria-hidden="true" />
             <span>{STATUS_LABELS[status]}</span>
           </div>
         )}
 
         {error && !reportCard && (
-          <div className={styles.errorBanner}>
-            <span>⚠️</span>
+          <div className={styles.errorBanner} role="alert">
+            <span aria-hidden="true">⚠️</span>
             <span>{error}</span>
           </div>
         )}
 
         {error && reportCard && (
-          <div className={styles.errorWarning}>
+          <div className={styles.errorWarning} role="status">
             <span>Note: Analysis finished with minor connection interruption.</span>
           </div>
         )}
@@ -204,22 +217,4 @@ function AnalyzePage() {
                 </div>
                 <div className="skeleton" style={{ height: "1px", margin: "1.5rem 0" }} />
                 <div className="skeleton" style={{ height: "14px", width: "80%", marginBottom: "10px" }} />
-                <div className="skeleton" style={{ height: "8px", width: "100%", marginBottom: "16px" }} />
-                <div className="skeleton" style={{ height: "14px", width: "70%", marginBottom: "10px" }} />
-                <div className="skeleton" style={{ height: "8px", width: "100%" }} />
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-    </main>
-  );
-}
-
-export default function AnalyzePageWrapper() {
-  return (
-    <Suspense fallback={<div style={{ color: "white", padding: "2rem" }}>Loading…</div>}>
-      <AnalyzePage />
-    </Suspense>
-  );
-}
+                <div className="skeleton" style={{ height: "8px", w

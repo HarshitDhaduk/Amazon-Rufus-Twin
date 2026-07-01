@@ -12,17 +12,30 @@ function useCountUp(target: number, duration = 1500) {
   const [value, setValue] = useState(0);
 
   useEffect(() => {
+    // Track the RAF handle so we can cancel it if the component unmounts or
+    // the target changes mid-animation. Without cleanup, React warns about
+    // setting state on an unmounted component and we leak a pending frame.
+    let rafId = 0;
+    let cancelled = false;
     const startTime = performance.now();
     function update(now: number) {
+      if (cancelled) return;
       const elapsed = now - startTime;
       const progress = Math.min(elapsed / duration, 1);
       // Ease out cubic
       const eased = 1 - Math.pow(1 - progress, 3);
       setValue(Math.floor(target * eased));
-      if (progress < 1) requestAnimationFrame(update);
-      else setValue(target);
+      if (progress < 1) {
+        rafId = requestAnimationFrame(update);
+      } else {
+        setValue(target);
+      }
     }
-    requestAnimationFrame(update);
+    rafId = requestAnimationFrame(update);
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(rafId);
+    };
   }, [target, duration]);
 
   return value;
@@ -95,20 +108,4 @@ export default function MarketSizeWidget({ estimate }: Props) {
                   </div>
                   <div className={styles.breakdownRight}>
                     <span className={styles.breakdownRevenue}>
-                      {format(p.monthly_revenue)}/mo
-                    </span>
-                    <span className={styles.breakdownBsr}>BSR #{p.bsr?.toLocaleString()}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </>
-      )}
-
-      <p className={styles.disclaimer}>
-        Estimates based on BSR-to-sales modeling. Accuracy ±30% vs. commercial tools.
-      </p>
-    </div>
-  );
-}
+                      
