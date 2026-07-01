@@ -11,6 +11,7 @@ Message structure (per spec §4.1):
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from typing import AsyncIterator, Optional
@@ -202,8 +203,6 @@ async def run_inference(
       Stage 4: Gemini 2.5 Flash inference with persona-injected + UGC-augmented context
     Returns (recommendation_text, report_card).
     """
-    import asyncio
-
     # ── Stage 2: Query Planner ─────────────────────────────────────────────────
     qp_task = asyncio.create_task(classify_query(query))
 
@@ -258,20 +257,30 @@ async def run_inference(
     ]
 
     last_error: Exception | None = None
+    # Exponential backoff between retries so a transient 429 / 503 from Gemini
+    # doesn't get hammered three times in quick succession (previous behavior).
+    _RETRY_BACKOFF_SECONDS = (0.0, 2.0, 5.0)
     for attempt in range(3):
+        if _RETRY_BACKOFF_SECONDS[attempt] > 0:
+            await asyncio.sleep(_RETRY_BACKOFF_SECONDS[attempt])
         try:
             output: AEOOutput = await llm_structured.ainvoke(messages)  # type: ignore[assignment]
             recommendation, report_card = _aeo_output_to_result(output, target.asin)
             logger.info(
-                f"Inference complete. AEO score: {report_card.overall_aeo_score:.1f} "
-                f"for ASIN {target.asin} | Persona: {persona.budget_tier}/{persona.primary_concern}"
+                "Inference complete. AEO score: %.1f for ASIN %s | Persona: %s/%s",
+                report_card.overall_aeo_score,
+                target.asin,
+                persona.budget_tier,
+                persona.primary_concern,
             )
             return recommendation, report_card
-        except Exception as e:
-            last_error = e
-            logger.warning(f"Inference attempt {attempt + 1} failed: {e}")
+        except Exception as exc:
+            last_error = exc
+            logger.warning("Inference attempt %d failed: %s", attempt + 1, exc)
 
-    raise RuntimeError(f"All 3 inference attempts failed for ASIN {target.asin}: {last_error}") from last_error
+    raise RuntimeError(
+        f"All 3 inference attempts failed for ASIN {target.asin}: {last_error}"
+    ) from last_error
 
 
 # ── SSE Streaming ─────────────────────────────────────────────────────────────
@@ -281,21 +290,14 @@ async def stream_inference(
     query: str,
     persona: PersonaContext,
 ) -> AsyncIterator[str]:
+    """Streaming inference via SSE.
+
+    Yields SSE-formatted strings, in this order:
+      - data: {"type": "token",       "content": "word "}\\n\\n   — per word (typewriter)
+      - data: {"type": "report_card", "content": {...}}\\n\\n     — full AEO report
+
+    NOTE: this generator does NOT emit [DONE]. The router's event_generator
+    sends the terminal [DONE] AFTER the market_estimate hydration event so the
+    frontend sees every payload before the stream closes.
     """
-    Streaming inference via SSE.
-
-    Yields SSE-formatted strings:
-      - data: {"type": "token", "content": "word "}\\n\\n      — per token (typewriter)
-      - data: {"type": "report_card", "content": {...}}\\n\\n  — full AEO report
-      - data: [DONE]\\n\\n                                      — terminal signal
-    """
-    recommendation, report_card = await run_inference(target, competitors, query, persona)
-
-    words = recommendation.split(" ")
-    for i, word in enumerate(words):
-        chunk = word + (" " if i < len(words) - 1 else "")
-        yield f"data: {json.dumps({'type': 'token', 'content': chunk})}\n\n"
-
-    yield f"data: {json.dumps({'type': 'report_card', 'content': report_card.model_dump()})}\n\n"
-    # NOTE: [DONE] is NOT yielded here — the router's event_generator sends it
-    # AFTER the market_estimate hydration event so the frontend sees all data.
+    recommendation, repor
