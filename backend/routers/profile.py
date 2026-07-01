@@ -1,14 +1,15 @@
-"""
-/profile router — Standalone persona extraction endpoint.
-Allows the frontend to preview a shopper's persona before running a full analysis.
+"""/profile router — standalone persona extraction endpoint.
+
+Allows the frontend to preview a shopper's persona before running a full
+analysis.
 """
 from __future__ import annotations
 
 import logging
-from typing import Optional
+from urllib.parse import urlparse
 
 from fastapi import APIRouter
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 from models.request import PersonaContext
 from services.persona_synthesizer import synthesize_persona
@@ -22,14 +23,13 @@ class ProfileExtractRequest(BaseModel):
     profile_url: str
     currency: str = "USD"
 
+    @field_validator("profile_url")
+    @classmethod
+    def _validate_profile_url(cls, v: str) -> str:
+        """Only accept http(s) URLs on an Amazon domain.
 
-@router.post("/extract", response_model=PersonaContext)
-async def extract_profile(req: ProfileExtractRequest) -> PersonaContext:
-    """
-    Extract and synthesize a shopper persona from a public Amazon profile URL.
-    Returns a PersonaContext JSON. Sets is_fallback=True if profile is private or scraping fails.
-    """
-    logger.info(f"Profile extract request: url={req.profile_url[:60]}...")
-    signals = await scrape_amazon_profile(req.profile_url)
-    persona = await synthesize_persona(signals, currency=req.currency)
-    return persona
+        Mirrors the SSRF-hardening validator on AnalyzeRequest.amazon_profile_url:
+        the URL is handed to a server-side scraper, so an unvalidated value is
+        an SSRF vector (internal metadata endpoints, file://, localhost, etc.).
+        The scraper enforces the same rule as defense in depth, but validating
+        at the request boundary gives a clearer 422 error and keeps the API
