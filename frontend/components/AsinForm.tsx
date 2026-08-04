@@ -89,8 +89,14 @@ export default function AsinForm() {
           onChange={(e) => setTargetAsin(e.target.value.toUpperCase())}
           autoComplete="off"
           spellCheck={false}
+          aria-invalid={!!errors.targetAsin}
+          aria-describedby={errors.targetAsin ? "target-asin-error" : undefined}
         />
-        {errors.targetAsin && <p className={styles.errorMsg}>{errors.targetAsin}</p>}
+        {errors.targetAsin && (
+          <p id="target-asin-error" className={styles.errorMsg} role="alert">
+            {errors.targetAsin}
+          </p>
+        )}
       </div>
 
       {/* Competitor ASINs */}
@@ -114,17 +120,21 @@ export default function AsinForm() {
               value={asin}
               onChange={(e) => updateCompetitor(i, e.target.value)}
               spellCheck={false}
+              aria-invalid={!!errors[`competitor_${i}`]}
+              aria-describedby={errors[`competitor_${i}`] ? `competitor-${i}-error` : undefined}
             />
             <button
               type="button"
               className={styles.removeBtn}
               onClick={() => removeCompetitor(i)}
-              aria-label="Remove competitor"
+              aria-label={`Remove competitor ${i + 1}`}
             >
               ×
             </button>
             {errors[`competitor_${i}`] && (
-              <p className={styles.errorMsg}>{errors[`competitor_${i}`]}</p>
+              <p id={`competitor-${i}-error`} className={styles.errorMsg} role="alert">
+                {errors[`competitor_${i}`]}
+              </p>
             )}
           </div>
         ))}
@@ -142,8 +152,14 @@ export default function AsinForm() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           rows={3}
+          aria-invalid={!!errors.query}
+          aria-describedby={errors.query ? "shopper-query-error" : undefined}
         />
-        {errors.query && <p className={styles.errorMsg}>{errors.query}</p>}
+        {errors.query && (
+          <p id="shopper-query-error" className={styles.errorMsg} role="alert">
+            {errors.query}
+          </p>
+        )}
         <p className={styles.hint}>
           Write it exactly as a real Amazon shopper would ask Rufus.
         </p>
@@ -215,14 +231,15 @@ export default function AsinForm() {
         type="submit"
         className={`btn btn-primary ${styles.submitBtn}`}
         disabled={loading}
+        aria-busy={loading}
       >
         {loading ? (
           <>
-            <span className={styles.spinner} /> Launching Analysis…
+            <span className={styles.spinner} aria-hidden="true" /> Launching Analysis…
           </>
         ) : (
           <>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
               <path d="M5 12h14M12 5l7 7-7 7" />
             </svg>
             Analyze with Rufus Twin

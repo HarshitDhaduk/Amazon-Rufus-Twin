@@ -300,4 +300,13 @@ async def stream_inference(
     sends the terminal [DONE] AFTER the market_estimate hydration event so the
     frontend sees every payload before the stream closes.
     """
-    recommendation, repor
+    recommendation, report_card = await run_inference(target, competitors, query, persona)
+
+    words = recommendation.split(" ")
+    for i, word in enumerate(words):
+        chunk = word + (" " if i < len(words) - 1 else "")
+        yield f"data: {json.dumps({'type': 'token', 'content': chunk})}\n\n"
+
+    yield f"data: {json.dumps({'type': 'report_card', 'content': report_card.model_dump()})}\n\n"
+    # NOTE: [DONE] is NOT yielded here — the router's event_generator sends it
+    # AFTER the market_estimate hydration event so the frontend sees all data.

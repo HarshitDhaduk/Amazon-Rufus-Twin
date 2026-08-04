@@ -348,4 +348,11 @@ async def retrieve_rag_context(
             if product.reviews:
                 logger.info(f"Fallback: injecting {min(len(product.reviews), 8)} raw reviews for {asin}")
                 context_parts.append("    <reviews>")
-                for i, rev in enu
+                for i, rev in enumerate(product.reviews[:8]):
+                    context_parts.append(f"      <review>Customer Review #{i+1}: {rev[:600]}</review>")
+                context_parts.append("    </reviews>")
+            context_parts.append("  </product>")
+            context_parts.append("")
+
+    context_parts.append("</context>")
+    return "\n".join(context_parts)

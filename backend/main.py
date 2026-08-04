@@ -14,12 +14,28 @@ logging.basicConfig(
     format="%(asctime)s | %(levelname)-8s | %(name)s | %(message)s",
 )
 
-import sentry_sdk
+logger = logging.getLogger(__name__)
 
-sentry_sdk.init(
-    dsn="https://2949b557400e116fbb8b45f14f5debce@o4511459766632448.ingest.de.sentry.io/4511471027552336",
-    send_default_pii=True,
-)
+# ── Observability (Sentry) ────────────────────────────────────────────────────
+# The DSN is read from the environment (SENTRY_DSN) and Sentry is only
+# initialized when one is provided. Hard-coding a DSN in source — as was done
+# previously — leaks a project credential into every clone of a public repo and
+# lets anyone forge events into the project. PII forwarding is off by default.
+if settings.sentry_dsn:
+    import sentry_sdk
+
+    sentry_sdk.init(
+        dsn=settings.sentry_dsn,
+        environment=settings.sentry_environment,
+        traces_sample_rate=settings.sentry_traces_sample_rate,
+        send_default_pii=settings.sentry_send_default_pii,
+    )
+    logger.info("Sentry initialized (environment=%s)", settings.sentry_environment)
+else:
+    logger.info("SENTRY_DSN not set — error monitoring disabled")
+
+# Surface any missing required secrets early, with a clear message.
+settings.validate_required()
 
 app = FastAPI(
     title="Rufus Twin API",
@@ -29,14 +45,18 @@ app = FastAPI(
     redoc_url="/redoc",
 )
 
-# CORS
-origins = [o.strip() for o in settings.allowed_origins.split(",")]
+# ── CORS ──────────────────────────────────────────────────────────────────────
+# Credentials + wildcard origins are mutually exclusive per the CORS spec (and
+# rejected by browsers), so only enable credentials when explicit origins are
+# configured. This avoids silently broken auth and accidental "*" exposure.
+origins = settings.allowed_origins_list
+allow_credentials = "*" not in origins
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_credentials=allow_credentials,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization"],
 )
 
 # Routers
