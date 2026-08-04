@@ -209,4 +209,43 @@ async def analyze_stream(req: AnalyzeRequest) -> StreamingResponse:
         if target.title.startswith(_EXTRACTION_FAILED_PREFIX):
             err_msg = (
                 f"Data Extraction Failed: Could not retrieve product data for ASIN "
-                f"{target.asin}.
+                f"{target.asin}. The extraction API returned an error, or the ASIN "
+                f"is not valid for the configured Amazon domain."
+            )
+            logger.error("Aborting stream: %s", err_msg)
+            yield _sse_event("error", err_msg)
+            yield "data: [DONE]\n\n"
+            return
+
+        # Stage 6: stream recommendation tokens, then the report_card. These
+        # events are framed by stream_inference itself.
+        try:
+            async for event in stream_inference(target, competitors, req.query, persona):
+                yield event
+        except Exception as exc:
+            # Inference failure mid-stream: the response has already started, so
+            # we can't switch to an HTTP error code. Surface it as an SSE error
+            # event and close cleanly rather than dropping the connection.
+            logger.error("Inference failed during stream: %s", exc)
+            yield _sse_event("error", f"AI inference failed: {exc}")
+            yield "data: [DONE]\n\n"
+            return
+
+        # Hydrate market_estimate AFTER the tokens and report_card, per the
+        # Stage 6 contract shared with the frontend.
+        if market_estimate is not None:
+            yield _sse_event("market_estimate", market_estimate.model_dump())
+
+        # [DONE] fires last — only once every hydration event has been sent.
+        yield "data: [DONE]\n\n"
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            # Stop proxies (nginx, Cloud Run's frontend) from buffering the
+            # stream, which would defeat token-by-token hydration.
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
+    )

@@ -1,7 +1,14 @@
 from __future__ import annotations
 
+import re
 from typing import Literal, Optional
-from pydantic import BaseModel, Field
+
+from pydantic import BaseModel, Field, field_validator
+
+from url_guard import normalize_amazon_profile_url
+
+# Amazon ASINs are exactly 10 uppercase alphanumeric characters.
+_ASIN_PATTERN = re.compile(r"^[A-Z0-9]{10}$")
 
 
 # PersonaContext — Core Shopper Profile
@@ -68,10 +75,44 @@ class AnalyzeRequest(BaseModel):
     currency: str = "USD"
     amazon_profile_url: Optional[str] = None  # Optional — falls back to Guest Mode
 
+    @field_validator("amazon_profile_url")
+    @classmethod
+    def _validate_profile_url(cls, v: Optional[str]) -> Optional[str]:
+        """Only accept http(s) URLs on an Amazon storefront domain.
+
+        The URL is handed to a server-side scraper, so an unvalidated value is
+        an SSRF vector (cloud metadata endpoints, file://, localhost, …).
+        Delegates to url_guard so this rule has exactly one implementation —
+        see that module for why an anchored host match is required.
+
+        An empty string means "not provided" and degrades to Guest Mode; a
+        non-empty non-Amazon URL is a hard validation error.
+        """
+        if v is None or not v.strip():
+            return None
+        return normalize_amazon_profile_url(v)
+
 
 class MarketSizeRequest(BaseModel):
+    # Each ASIN is validated with the same pattern as AnalyzeRequest.target_asin.
+    # These values are forwarded into upstream API query parameters, so they must
+    # not be free-form strings.
     asins: list[str] = Field(..., min_length=1, max_length=10)
     category: Optional[str] = None
+    currency: str = "USD"
+
+    @field_validator("asins")
+    @classmethod
+    def _validate_asins(cls, v: list[str]) -> list[str]:
+        normalized = []
+        for raw in v:
+            asin = raw.strip().upper()
+            if not _ASIN_PATTERN.match(asin):
+                raise ValueError(
+                    f"Invalid ASIN {raw!r}: must be exactly 10 characters, A-Z and 0-9 only."
+                )
+            normalized.append(asin)
+        return normalized
 
 
 # Data Models
