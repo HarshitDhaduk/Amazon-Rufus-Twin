@@ -27,21 +27,51 @@ Uses Gemini 2.5 Flash via LangChain to generate the final recommendation. It inj
 
 ## 🛠 Setup
 
-1. **Install Dependencies**:
+1. **Create a virtualenv and install dependencies**:
    ```bash
+   python -m venv .venv
+   .venv/Scripts/activate        # Windows
+   # source .venv/bin/activate   # macOS / Linux
    pip install -r requirements.txt
    ```
 
 2. **Environment Variables**:
-   See `.env.example`. Required:
-   - `GOOGLE_API_KEY`: For Gemini 2.5 Flash.
-   - `VOYAGE_API_KEY`: For embeddings.
-   - `APIFY_API_TOKEN`: For Amazon scraping.
+   Copy `.env.example` to `.env` and fill it in.
+
+   Required — the app will not produce useful output without these:
+   - `GOOGLE_API_KEY` — Gemini 2.5 Flash (inference + persona synthesis).
+   - `VOYAGE_API_KEY` — voyage-3-large embeddings for RAG.
+   - `RAINFOREST_API_KEY` — **the only product-data source.** Without it every
+     ASIN returns `[Extraction failed …]`, except the bundled demo ASIN
+     `B09XS7JWHH`.
+
+   Optional:
+   - `AMAZON_DOMAIN` — storefront to query (default `amazon.com`). Must match
+     the market your ASINs belong to; use `amazon.in` for INR pricing.
+   - `APIFY_API_TOKEN` — public *profile* scraping only, which enables Persona
+     Mode. Leave blank to run in Guest Mode.
+   - `SENTRY_DSN` — error monitoring. Leave blank to disable. Never commit a
+     real DSN; PII forwarding is off by default.
 
 3. **Run Server**:
    ```bash
    uvicorn main:app --reload --port 8000
    ```
+
+## ✅ Tests
+
+Run from `backend/` with the virtualenv active — the suite imports `config`,
+`services.*` and `models.*` as top-level modules, which `pytest.ini` arranges
+via `pythonpath = .`:
+
+```bash
+pytest              # whole suite
+pytest -q           # quiet
+pytest tests/test_url_guard.py -v
+```
+
+No API keys are needed; `tests/conftest.py` injects dummy secrets, and every
+test is offline (no network, no LLM calls).
 
 ## 📡 API Overview
 

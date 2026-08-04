@@ -22,9 +22,12 @@ This project implements a high-fidelity digital twin of the production Amazon Ru
 ### Prerequisites
 - Node.js 18+
 - Python 3.11+
-- **Google API Key** (Gemini 2.5 Flash)
+- **Google API Key** (Gemini 2.5 Flash — inference & persona synthesis)
 - **Voyage AI API Key** (Embeddings — [free at voyageai.com](https://www.voyageai.com))
-- **Apify API Token** (Amazon scraping)
+- **Rainforest API Key** (product data — the only ASIN data source; without it
+  every ASIN fails to extract)
+- *Optional:* **Apify API Token** (public *profile* scraping, enables Persona
+  Mode — omit it to run in Guest Mode)
 
 ### 1. Backend Setup
 
@@ -38,9 +41,16 @@ pip install -r requirements.txt
 
 # Configure your keys
 copy .env.example .env
-# Edit .env and set GOOGLE_API_KEY, VOYAGE_API_KEY, APIFY_API_TOKEN
+# Edit .env and set GOOGLE_API_KEY, VOYAGE_API_KEY, RAINFOREST_API_KEY
+# (AMAZON_DOMAIN defaults to amazon.com — set amazon.in for INR pricing)
 
 uvicorn main:app --reload --port 8000
+```
+
+Run the backend tests (from `backend/`, venv active — no API keys needed):
+
+```bash
+pytest
 ```
 
 ### 2. Frontend Setup
@@ -52,6 +62,14 @@ npm run dev
 ```
 
 Open: [http://localhost:3000](http://localhost:3000)
+
+Frontend checks:
+
+```bash
+npx tsc --noEmit   # typecheck
+npm run lint       # eslint
+npm run build      # production build
+```
 
 ---
 
@@ -74,4 +92,5 @@ project/
 ```
 
 ## ⚖️ License
-MIT
+
+Apache-2.0 — see the [LICENSE](LICENSE) file for the full text.
