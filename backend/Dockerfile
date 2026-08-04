@@ -26,8 +26,17 @@ COPY --from=builder /install /usr/local
 # Copy application source
 COPY . .
 
-# Create the ChromaDB data directory (ephemeral on Cloud Run — warm instances keep it alive)
-RUN mkdir -p /app/data/chroma_db
+# Run as an unprivileged user. A container process running as root shares the
+# host kernel, so a compromise in the app (this service fetches and parses
+# untrusted remote content) starts with far more privilege than it needs.
+RUN useradd --create-home --uid 10001 appuser
+
+# Create the ChromaDB data directory (ephemeral on Cloud Run — warm instances
+# keep it alive) and hand ownership to the runtime user, which must be able to
+# write embeddings into it.
+RUN mkdir -p /app/data/chroma_db && chown -R appuser:appuser /app
+
+USER appuser
 
 # Cloud Run injects PORT env var. Default to 8000 for local dev.
 ENV PORT=8000
