@@ -36,29 +36,54 @@ function ProgressStepper({ status }: { status: Status }) {
     : Math.max(stepKeys.indexOf(status), 0);
 
   return (
-    <div className={styles.stepper}>
-      {STEPS.map((step, i) => (
-        <div key={step.key} className={styles.stepperItem}>
-          <div
-            className={`${styles.stepperDot} ${
-              i < currentIdx
-                ? styles.stepperDone
-                : i === currentIdx
-                ? status === "error"
-                  ? styles.stepperError
-                  : styles.stepperActive
-                : styles.stepperPending
-            }`}
+    // Progress is otherwise conveyed only by colour and a "✓" glyph, neither of
+    // which reaches assistive tech. An ordered list plus aria-current="step"
+    // gives the sequence structure, and a per-step sr-only word states which
+    // stage each one is in.
+    <ol className={styles.stepper} aria-label="Analysis progress">
+      {STEPS.map((step, i) => {
+        const isDone = i < currentIdx;
+        const isCurrent = i === currentIdx;
+        const state = isDone
+          ? "completed"
+          : isCurrent
+          ? status === "error"
+            ? "failed"
+            : "in progress"
+          : "pending";
+
+        return (
+          <li
+            key={step.key}
+            className={styles.stepperItem}
+            aria-current={isCurrent ? "step" : undefined}
           >
-            {i < currentIdx ? "✓" : i + 1}
-          </div>
-          <span className={styles.stepperLabel}>{step.label}</span>
-          {i < STEPS.length - 1 && (
-            <div className={`${styles.stepperLine} ${i < currentIdx ? styles.stepperLineDone : ""}`} />
-          )}
-        </div>
-      ))}
-    </div>
+            <div
+              className={`${styles.stepperDot} ${
+                isDone
+                  ? styles.stepperDone
+                  : isCurrent
+                  ? status === "error"
+                    ? styles.stepperError
+                    : styles.stepperActive
+                  : styles.stepperPending
+              }`}
+              aria-hidden="true"
+            >
+              {isDone ? "✓" : i + 1}
+            </div>
+            <span className={styles.stepperLabel}>{step.label}</span>
+            <span className="sr-only">{`: ${state}`}</span>
+            {i < STEPS.length - 1 && (
+              <div
+                className={`${styles.stepperLine} ${isDone ? styles.stepperLineDone : ""}`}
+                aria-hidden="true"
+              />
+            )}
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 
@@ -140,7 +165,7 @@ function AnalyzePage() {
   }, []);
 
   return (
-    <main className={styles.main}>
+    <main className={styles.main} id="main-content" tabIndex={-1}>
       <div className={styles.orb1} aria-hidden />
       <div className={styles.orb2} aria-hidden />
 
@@ -217,4 +242,22 @@ function AnalyzePage() {
                 </div>
                 <div className="skeleton" style={{ height: "1px", margin: "1.5rem 0" }} />
                 <div className="skeleton" style={{ height: "14px", width: "80%", marginBottom: "10px" }} />
-                <div className="skeleton" style={{ height: "8px", w
+                <div className="skeleton" style={{ height: "8px", width: "100%", marginBottom: "16px" }} />
+                <div className="skeleton" style={{ height: "14px", width: "70%", marginBottom: "10px" }} />
+                <div className="skeleton" style={{ height: "8px", width: "100%" }} />
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </main>
+  );
+}
+
+export default function AnalyzePageWrapper() {
+  return (
+    <Suspense fallback={<div style={{ color: "white", padding: "2rem" }}>Loading…</div>}>
+      <AnalyzePage />
+    </Suspense>
+  );
+}

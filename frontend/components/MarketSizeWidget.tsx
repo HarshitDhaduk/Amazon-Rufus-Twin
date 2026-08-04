@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { MarketEstimate } from "@/lib/types";
 import styles from "./MarketSizeWidget.module.css";
 
@@ -8,10 +8,42 @@ interface Props {
   estimate: MarketEstimate;
 }
 
+const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+
+function subscribeToReducedMotion(onChange: () => void) {
+  if (typeof window === "undefined" || !window.matchMedia) return () => {};
+  const mql = window.matchMedia(REDUCED_MOTION_QUERY);
+  mql.addEventListener("change", onChange);
+  return () => mql.removeEventListener("change", onChange);
+}
+
+/**
+ * Tracks the OS "reduce motion" setting.
+ *
+ * useSyncExternalStore rather than useState+useEffect: it gives a defined
+ * server snapshot (no hydration mismatch) and re-renders if the user changes
+ * the preference while the page is open, without ever calling setState from an
+ * effect body.
+ */
+function usePrefersReducedMotion(): boolean {
+  return useSyncExternalStore(
+    subscribeToReducedMotion,
+    () => window.matchMedia?.(REDUCED_MOTION_QUERY).matches === true,
+    () => false,
+  );
+}
+
 function useCountUp(target: number, duration = 1500) {
+  const reduceMotion = usePrefersReducedMotion();
   const [value, setValue] = useState(0);
 
   useEffect(() => {
+    // A CSS media query cannot stop a requestAnimationFrame loop, so the
+    // preference has to be honoured here too. Skip the animation entirely and
+    // let the hook return `target` directly (below) — that avoids a synchronous
+    // setState in the effect body, which triggers cascading renders.
+    if (reduceMotion) return;
+
     // Track the RAF handle so we can cancel it if the component unmounts or
     // the target changes mid-animation. Without cleanup, React warns about
     // setting state on an unmounted component and we leak a pending frame.
@@ -36,9 +68,11 @@ function useCountUp(target: number, duration = 1500) {
       cancelled = true;
       cancelAnimationFrame(rafId);
     };
-  }, [target, duration]);
+  }, [target, duration, reduceMotion]);
 
-  return value;
+  // Under reduced motion the animation never runs, so report the final figure
+  // directly rather than the (permanently 0) animated state.
+  return reduceMotion ? target : value;
 }
 
 function formatCurrency(num: number, currencyCode: string, symbol: string): string {
@@ -71,7 +105,7 @@ export default function MarketSizeWidget({ estimate }: Props) {
     <div className={`${styles.wrapper} animate-fade-in-up`}>
       <div className={styles.header}>
         <h3 className={styles.title}>
-          📊 Market Size Estimate
+          <span aria-hidden="true">📊</span> Market Size Estimate
         </h3>
         <span className="badge badge-info">{estimate.category}</span>
       </div>
@@ -89,7 +123,10 @@ export default function MarketSizeWidget({ estimate }: Props) {
             {format(animatedTop10)}
           </span>
           <span className={styles.metricLabel}>Top 10 Sellers / Month</span>
-          <span className={styles.metricNote}>≈{Math.round(100 / estimate.scaling_factor)}% of total</span>
+          {/* Deliberately not expressed as a % of total: the backend derives
+              the total by extrapolating from the single best performer, not by
+              scaling this sum, so the two are not a fixed ratio. */}
+          <span className={styles.metricNote}>Modelled from supplied ASINs</span>
         </div>
       </div>
 
@@ -108,4 +145,20 @@ export default function MarketSizeWidget({ estimate }: Props) {
                   </div>
                   <div className={styles.breakdownRight}>
                     <span className={styles.breakdownRevenue}>
-                      
+                      {format(p.monthly_revenue)}/mo
+                    </span>
+                    <span className={styles.breakdownBsr}>BSR #{p.bsr?.toLocaleString()}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </>
+      )}
+
+      <p className={styles.disclaimer}>
+        Estimates based on BSR-to-sales modeling. Accuracy ±30% vs. commercial tools.
+      </p>
+    </div>
+  );
+}

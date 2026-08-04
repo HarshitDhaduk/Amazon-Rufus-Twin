@@ -94,5 +94,41 @@ export async function streamAnalysis(
         } catch (parseErr) {
           // Malformed chunk (partial frame, non-JSON payload). Log but keep
           // reading — the rest of the stream may still be intact.
-          // eslint-disable-next-line no-console
-          conso
+          console.warn("[streamAnalysis] Dropped malformed SSE chunk", parseErr);
+          continue;
+        }
+
+        switch (event.type) {
+          case "persona":
+            callbacks.onPersona?.(event.content);
+            break;
+          case "query_plan":
+            callbacks.onQueryPlan?.(event.content);
+            break;
+          case "token":
+            callbacks.onToken(event.content);
+            break;
+          case "report_card":
+            callbacks.onReportCard(event.content);
+            break;
+          case "market_estimate":
+            callbacks.onMarketEstimate(event.content);
+            break;
+          case "error":
+            callbacks.onError(new Error(event.content));
+            return;
+        }
+      }
+    }
+    callbacks.onDone();
+  } catch (err) {
+    // Abort is expected on unmount — swallow it silently.
+    if (err instanceof DOMException && err.name === "AbortError") return;
+    callbacks.onError(err instanceof Error ? err : new Error(String(err)));
+  } finally {
+    // Release the reader so the fetch connection is freed even on error.
+    reader?.cancel().catch(() => {
+      /* reader may already be closed — ignore */
+    });
+  }
+}

@@ -92,6 +92,11 @@
   align-items: center;
   gap: 0;
   flex-shrink: 0;
+  /* Rendered as an <ol> for step semantics; strip the default list affordances
+     so the visual design is unchanged. */
+  list-style: none;
+  margin: 0;
+  padding: 0;
 }
 
 .stepperItem {

@@ -3,7 +3,7 @@ import styles from "./page.module.css";
 
 export default function HomePage() {
   return (
-    <main className={styles.main}>
+    <main className={styles.main} id="main-content" tabIndex={-1}>
       {/* Background glow orbs */}
       <div className={styles.orb1} aria-hidden />
       <div className={styles.orb2} aria-hidden />

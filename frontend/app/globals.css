@@ -23,7 +23,13 @@
 
   --text-primary:   #F1F5F9;
   --text-secondary: #94A3B8;
-  --text-muted:     #475569;
+  /* #475569 measured ~2.6:1 against --bg-deep, failing WCAG AA (4.5:1) for
+     normal text. This token carries hints, disclaimers and metric captions
+     across 7 stylesheets, so it must clear AA on its own. #8496AD is ~5.9:1. */
+  --text-muted:     #8496AD;
+  /* Non-text uses of the old value (scrollbar thumb, decorative rules) where
+     the 3:1 non-text threshold applies rather than 4.5:1. */
+  --surface-muted:  #475569;
   --text-accent:    #A5B4FC;
 
   --border-subtle:  rgba(99, 102, 241, 0.15);
@@ -362,7 +368,7 @@ textarea.input {
 ::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb {
-  background: var(--text-muted);
+  background: var(--surface-muted);
   border-radius: var(--radius-full);
 }
 ::-webkit-scrollbar-thumb:hover { background: var(--text-secondary); }
@@ -392,4 +398,89 @@ textarea.input {
   .section { padding: 3rem 0; }
   .card { padding: 1.25rem; }
   .btn { padding: 0.675rem 1.25rem; font-size: 0.875rem; }
+}
+
+/* ── Accessibility ───────────────────────────────────────────────────────────
+   Keyboard focus, reduced motion, and screen-reader helpers. Kept in one block
+   so these rules are not accidentally overridden by component styles above.
+   ─────────────────────────────────────────────────────────────────────────── */
+
+/* Visible keyboard focus on every interactive element.
+   :focus-visible (not :focus) so mouse users don't get a ring on click, while
+   keyboard and assistive-tech users always do. Previously only .input and
+   .currencySelect had any focus styling, leaving the primary CTA, nav links
+   and icon buttons with no visible focus at all. */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible,
+[tabindex]:focus-visible {
+  outline: 3px solid var(--accent-sky);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+/* Skip link — first tab stop, visually hidden until focused. */
+.skip-link {
+  position: absolute;
+  left: 0.5rem;
+  top: -100%;
+  z-index: 999;
+  padding: 0.75rem 1.25rem;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  border: 1px solid var(--accent-primary);
+  border-radius: var(--radius-md);
+  font-weight: 600;
+  transition: none;
+}
+
+.skip-link:focus {
+  top: 0.5rem;
+}
+
+/* Screen-reader-only text that stays in the accessibility tree. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Respect the OS "reduce motion" setting.
+   The app is animation-heavy: count-up figures, a 1s score-ring sweep, shimmer
+   skeletons, pulse dots, entrance animations, and a smooth auto-scroll that
+   fires on every streamed token. For users with vestibular disorders that
+   combination is genuinely hostile, so collapse all of it to near-instant.
+   Durations are set to 0.01ms rather than 0 so animationend/transitionend
+   handlers still fire and no JS waits forever on an event that never comes. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  html {
+    scroll-behavior: auto;
+  }
+
+  /* Indefinite ambient loops convey no information — stop them outright
+     rather than spinning them at 0.01ms. */
+  .skeleton,
+  .pulse-dot {
+    animation: none !important;
+  }
+
+  .pulse-dot {
+    opacity: 1;
+  }
 }
