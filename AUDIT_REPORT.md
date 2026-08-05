@@ -99,10 +99,18 @@ Introduced by `d5aaa3e`. Endpoint body recoverable from `d66564a`.
 
 ```python
 sentry_sdk.init(
-    dsn="https://2949b557400e116fbb8b45f14f5debce@o4511459766632448.ingest.de.sentry.io/4511471027552336",
+    dsn="https://<REDACTED-KEY>@<REDACTED-ORG>.ingest.de.sentry.io/<REDACTED-PROJECT>",
     send_default_pii=True,
 )
 ```
+
+> The DSN is deliberately redacted **here** — this report is committed to the
+> repository, and reproducing a live credential in it would republish the
+> secret in a second, more discoverable place, annotated as exploitable. The
+> unredacted value is the current content of `backend/main.py` on `origin/main`
+> and in commit `665bf70`; retrieve it with
+> `git show 665bf70:backend/main.py` if you need it to identify the key in the
+> Sentry dashboard.
 
 The working tree correctly reads this from `settings.sentry_dsn` now — but
 **that does not fix the exposure**. The DSN is the current content of
