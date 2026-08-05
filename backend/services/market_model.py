@@ -1,7 +1,28 @@
 """
 Market Size Estimation Service
 Converts BSR → monthly sales → revenue using category-specific constants.
-Methodology: per ChatGPT deep-research-report (top-10 sellers ≈ 20% of category revenue).
+
+Methodology (two independent figures — do not assume one is a fixed share of
+the other):
+
+  top10_revenue        Sum of modelled monthly revenue for the (up to) ten
+                       best-ranked products actually supplied to this call.
+                       Bounded by whatever ASINs the caller passed in, so it is
+                       a floor on observed revenue, not a category total.
+
+  total_market_revenue Extrapolated from the single best-performing product
+                       ("anchor"): anchor_revenue × 2.5 × scaling_factor. The
+                       anchor is used rather than the top-10 sum because the
+                       caller typically supplies 1–4 ASINs, which would badly
+                       under-count a category if summed and scaled directly.
+
+Because total_market_revenue is anchored on one product while top10_revenue
+sums several, top10_revenue is NOT scaling_factor⁻¹ of the total, and callers
+must not present it as a fixed percentage. `scaling_factor` is reported for
+traceability of the extrapolation only.
+
+Accuracy is approximate (±30% vs commercial tools) and degrades sharply when
+few ASINs are supplied.
 """
 from __future__ import annotations
 
@@ -89,6 +110,10 @@ def estimate_market_size(products: list[ProductData], currency: str = "USD") -> 
     scaling_factor = 5.0
     total_market = 0.0
     if breakdowns:
+        # Anchor on the single strongest performer rather than the top-10 sum:
+        # callers usually supply only 1-4 ASINs, so summing-then-scaling would
+        # systematically under-count the category. See the module docstring —
+        # this is why top10_revenue is not a fixed share of total_market.
         anchor_revenue = max(b.monthly_revenue for b in breakdowns)
         total_market = anchor_revenue * 2.5 * scaling_factor
     elif products:

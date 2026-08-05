@@ -24,10 +24,23 @@ function ScoreRing({ score, size = 120 }: { score: number; size?: number }) {
   const circumference = 2 * Math.PI * radius;
   const progress = (score / 100) * circumference;
   const color = scoreColor(score);
+  const rounded = Math.round(score);
 
   return (
-    <div className="score-ring" style={{ width: size, height: size }}>
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+    // The overall AEO score is the headline result, so expose it as a labelled
+    // meter rather than a decorative graphic. The inner <svg> is hidden from
+    // the a11y tree because role="meter" already carries the value.
+    <div
+      className="score-ring"
+      style={{ width: size, height: size }}
+      role="meter"
+      aria-valuenow={rounded}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuetext={`${rounded} out of 100`}
+      aria-label="Overall AEO score"
+    >
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
         {/* Background track */}
         <circle
           cx={size / 2}
@@ -69,13 +82,26 @@ function SubScore({
   score: number;
   notes: string;
 }) {
+  const rounded = Math.round(score);
+
   return (
     <div className={styles.subScore}>
       <div className={styles.subScoreHeader}>
         <span className={styles.subScoreLabel}>{label}</span>
-        <span className={scoreBadgeClass(score)}>{Math.round(score)}</span>
+        <span className={scoreBadgeClass(score)}>{rounded}</span>
       </div>
-      <div className={styles.progressBar}>
+      {/* Styled divs, so the value has to be described explicitly. role="meter"
+          fits a static measurement better than "progressbar", which implies an
+          advancing task. */}
+      <div
+        className={styles.progressBar}
+        role="meter"
+        aria-valuenow={rounded}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuetext={`${label}: ${rounded} out of 100`}
+        aria-label={label}
+      >
         <div
           className={styles.progressFill}
           style={{
@@ -122,7 +148,7 @@ export default function ReportCard({ report }: Props) {
       {/* Competitive Gap */}
       <div className={styles.section}>
         <h4 className={styles.sectionTitle}>
-          <span className={styles.sectionIcon}>⚡</span>
+          <span className={styles.sectionIcon} aria-hidden="true">⚡</span>
           Competitive Gap Analysis
         </h4>
         {report.competitive_gap.missing_attributes.length > 0 && (
@@ -149,7 +175,7 @@ export default function ReportCard({ report }: Props) {
       {/* Recommended Actions */}
       <div className={styles.section}>
         <h4 className={styles.sectionTitle}>
-          <span className={styles.sectionIcon}>🎯</span>
+          <span className={styles.sectionIcon} aria-hidden="true">🎯</span>
           Recommended Actions
         </h4>
         <ol className={styles.actionList}>

@@ -33,4 +33,4 @@ async def market_size(req: MarketSizeRequest) -> MarketEstimate:
             detail="None of the provided ASINs returned valid BSR and price data.",
         )
 
-    return estimate_market_size(valid)
+    return estimate_market_size(valid, currency=req.currency)

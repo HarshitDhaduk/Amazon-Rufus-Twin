@@ -36,29 +36,54 @@ function ProgressStepper({ status }: { status: Status }) {
     : Math.max(stepKeys.indexOf(status), 0);
 
   return (
-    <div className={styles.stepper}>
-      {STEPS.map((step, i) => (
-        <div key={step.key} className={styles.stepperItem}>
-          <div
-            className={`${styles.stepperDot} ${
-              i < currentIdx
-                ? styles.stepperDone
-                : i === currentIdx
-                ? status === "error"
-                  ? styles.stepperError
-                  : styles.stepperActive
-                : styles.stepperPending
-            }`}
+    // Progress is otherwise conveyed only by colour and a "✓" glyph, neither of
+    // which reaches assistive tech. An ordered list plus aria-current="step"
+    // gives the sequence structure, and a per-step sr-only word states which
+    // stage each one is in.
+    <ol className={styles.stepper} aria-label="Analysis progress">
+      {STEPS.map((step, i) => {
+        const isDone = i < currentIdx;
+        const isCurrent = i === currentIdx;
+        const state = isDone
+          ? "completed"
+          : isCurrent
+          ? status === "error"
+            ? "failed"
+            : "in progress"
+          : "pending";
+
+        return (
+          <li
+            key={step.key}
+            className={styles.stepperItem}
+            aria-current={isCurrent ? "step" : undefined}
           >
-            {i < currentIdx ? "✓" : i + 1}
-          </div>
-          <span className={styles.stepperLabel}>{step.label}</span>
-          {i < STEPS.length - 1 && (
-            <div className={`${styles.stepperLine} ${i < currentIdx ? styles.stepperLineDone : ""}`} />
-          )}
-        </div>
-      ))}
-    </div>
+            <div
+              className={`${styles.stepperDot} ${
+                isDone
+                  ? styles.stepperDone
+                  : isCurrent
+                  ? status === "error"
+                    ? styles.stepperError
+                    : styles.stepperActive
+                  : styles.stepperPending
+              }`}
+              aria-hidden="true"
+            >
+              {isDone ? "✓" : i + 1}
+            </div>
+            <span className={styles.stepperLabel}>{step.label}</span>
+            <span className="sr-only">{`: ${state}`}</span>
+            {i < STEPS.length - 1 && (
+              <div
+                className={`${styles.stepperLine} ${isDone ? styles.stepperLineDone : ""}`}
+                aria-hidden="true"
+              />
+            )}
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 
@@ -87,6 +112,11 @@ function AnalyzePage() {
       router.push("/");
       return;
     }
+
+    // AbortController cancels the underlying fetch reader on unmount so we
+    // don't leak a long-running SSE connection when the user navigates away
+    // mid-analysis.
+    const controller = new AbortController();
 
     streamAnalysis(
       {
@@ -121,13 +151,21 @@ function AnalyzePage() {
         onDone: () => {
           setStatus("done");
         },
-      }
+      },
+      controller.signal,
     );
+
+    return () => {
+      controller.abort();
+    };
+    // Search-params-driven analysis: the effect intentionally reads its inputs
+    // once at mount. The URL is the source of truth — a change is expected to
+    // remount the page via <Suspense fallback> in the wrapper below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return (
-    <main className={styles.main}>
+    <main className={styles.main} id="main-content" tabIndex={-1}>
       <div className={styles.orb1} aria-hidden />
       <div className={styles.orb2} aria-hidden />
 
@@ -156,21 +194,21 @@ function AnalyzePage() {
 
         {/* Status Banner */}
         {status !== "done" && !error && (
-          <div className={styles.statusBanner}>
-            <div className="pulse-dot" />
+          <div className={styles.statusBanner} role="status" aria-live="polite">
+            <div className="pulse-dot" aria-hidden="true" />
             <span>{STATUS_LABELS[status]}</span>
           </div>
         )}
 
         {error && !reportCard && (
-          <div className={styles.errorBanner}>
-            <span>⚠️</span>
+          <div className={styles.errorBanner} role="alert">
+            <span aria-hidden="true">⚠️</span>
             <span>{error}</span>
           </div>
         )}
 
         {error && reportCard && (
-          <div className={styles.errorWarning}>
+          <div className={styles.errorWarning} role="status">
             <span>Note: Analysis finished with minor connection interruption.</span>
           </div>
         )}

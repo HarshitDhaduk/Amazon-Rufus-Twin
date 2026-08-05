@@ -24,7 +24,19 @@ export default function RufusSimulator({ text, isStreaming }: Props) {
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth" });
+    if (!text) return;
+    // This fires on every streamed token. A smooth scroll would therefore run
+    // continuously for the whole generation — an involuntary scroll hijack and
+    // a vestibular trigger — so honour prefers-reduced-motion by jumping
+    // instantly instead of animating.
+    const reduceMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+
+    endRef.current?.scrollIntoView({
+      behavior: reduceMotion ? "auto" : "smooth",
+      block: "nearest",
+    });
   }, [text]);
 
   return (
@@ -48,8 +60,19 @@ export default function RufusSimulator({ text, isStreaming }: Props) {
 
       <div className="divider" />
 
-      {/* Simulated response */}
-      <div className={styles.response}>
+      {/*
+        The recommendation is the primary output of the product, so it must
+        reach screen readers. aria-live="polite" announces it without
+        interrupting; aria-busy marks the region as still updating so ATs can
+        wait for a pause rather than reading every token as it lands.
+      */}
+      <div
+        className={styles.response}
+        role="region"
+        aria-label="Rufus recommendation"
+        aria-live="polite"
+        aria-busy={isStreaming}
+      >
         {text ? (
           <div className={styles.responseText}>
             <ReactMarkdown
@@ -58,10 +81,15 @@ export default function RufusSimulator({ text, isStreaming }: Props) {
             >
               {text}
             </ReactMarkdown>
-            {isStreaming && <span className={styles.cursor}>|</span>}
+            {/* Decorative typing caret — must not be announced or read as "|". */}
+            {isStreaming && (
+              <span className={styles.cursor} aria-hidden="true">
+                |
+              </span>
+            )}
           </div>
         ) : (
-          <div className={styles.skeleton}>
+          <div className={styles.skeleton} aria-hidden="true">
             <div className="skeleton" style={{ height: "16px", width: "90%", marginBottom: "10px" }} />
             <div className="skeleton" style={{ height: "16px", width: "75%", marginBottom: "10px" }} />
             <div className="skeleton" style={{ height: "16px", width: "82%", marginBottom: "10px" }} />

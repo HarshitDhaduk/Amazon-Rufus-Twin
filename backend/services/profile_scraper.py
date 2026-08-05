@@ -17,13 +17,13 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import re
 from typing import Optional
 
 import httpx
 
 from config import settings
-from models.request import ProfileSignals, PurchaseSignal, ReviewSignal, WishlistSignal
+from models.request import ProfileSignals, ReviewSignal, WishlistSignal
+from url_guard import is_allowed_amazon_url
 
 logger = logging.getLogger(__name__)
 
@@ -160,6 +160,13 @@ async def scrape_amazon_profile(profile_url: str) -> ProfileSignals:
     url = profile_url.strip()
     if not url.startswith("http"):
         url = f"https://{url}"
+
+    # Reject non-Amazon hosts before handing the URL to the server-side scraper.
+    # Defense in depth: request models validate this too, but this function is
+    # the last gate before the URL reaches the Apify crawler.
+    if not is_allowed_amazon_url(url):
+        logger.warning("Rejected non-Amazon profile URL — returning Guest Mode signals")
+        return ProfileSignals(scrape_success=False)
 
     logger.info(f"Scraping Amazon profile: {url}")
     raw = await _run_apify_actor([url])

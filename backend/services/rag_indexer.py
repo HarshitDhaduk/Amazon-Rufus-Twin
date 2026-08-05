@@ -40,24 +40,30 @@ logger = logging.getLogger(__name__)
 # 22s between ANY Voyage call keeps us safely under 3 per minute.
 _VOYAGE_CALL_DELAY = 22  # seconds
 _last_voyage_call: float = 0.0
+# Serializes the read-wait-update sequence below. Without it, several concurrent
+# coroutines can all read the same _last_voyage_call, each decide it is safe to
+# proceed, and fire simultaneously — breaching the 3 RPM free-tier limit.
+_voyage_lock = asyncio.Lock()
 
 async def _voyage_call_guard() -> None:
     """Yield control to the event loop, then wait until safe to make the next Voyage API call.
-    
+
     Uses asyncio.sleep (non-blocking) instead of time.sleep so FastAPI can
-    serve other requests during the rate-limit wait window.
+    serve other requests during the rate-limit wait window. The asyncio.Lock
+    makes the check-wait-update sequence atomic across concurrent requests.
 
     Must be called before EVERY Voyage embed call:
       - build_or_load_store: embed_documents (indexing)
       - retrieve_rag_context: embed_query (retrieval)
     """
     global _last_voyage_call
-    elapsed = time.time() - _last_voyage_call
-    if elapsed < _VOYAGE_CALL_DELAY:
-        wait = _VOYAGE_CALL_DELAY - elapsed
-        logger.info(f"Voyage rate-limit guard: waiting {wait:.1f}s before next Voyage call")
-        await asyncio.sleep(wait)  # non-blocking — yields event loop to other requests
-    _last_voyage_call = time.time()
+    async with _voyage_lock:
+        elapsed = time.time() - _last_voyage_call
+        if elapsed < _VOYAGE_CALL_DELAY:
+            wait = _VOYAGE_CALL_DELAY - elapsed
+            logger.info(f"Voyage rate-limit guard: waiting {wait:.1f}s before next Voyage call")
+            await asyncio.sleep(wait)  # non-blocking — yields event loop to other requests
+        _last_voyage_call = time.time()
 
 # ── Storage ────────────────────────────────────────────────────────────────────
 CHROMA_DIR = Path(__file__).parent.parent / "data" / "chroma_db"
@@ -70,13 +76,23 @@ _TTL_SECONDS = 86_400  # 24h cache per ASIN
 # → 1024 dimensions, MTEB SOTA for retrieval tasks
 # → Handles long product descriptions + noisy review text perfectly
 _VOYAGE_MODEL = "voyage-3-large"
+_embeddings: VoyageAIEmbeddings | None = None
+
 
 def _get_embeddings() -> VoyageAIEmbeddings:
-    """Lazy-init the Voyage AI embedding model (thread-safe singleton)."""
-    return VoyageAIEmbeddings(
-        voyage_api_key=settings.voyage_api_key,
-        model=_VOYAGE_MODEL,
-    )
+    """Lazy-init the Voyage AI embedding model (module-level singleton).
+
+    Previous revision advertised "shared" in the docstring but constructed a
+    fresh VoyageAIEmbeddings on every call. Sharing one instance avoids
+    duplicate client setup on every ASIN embed.
+    """
+    global _embeddings
+    if _embeddings is None:
+        _embeddings = VoyageAIEmbeddings(
+            voyage_api_key=settings.voyage_api_key,
+            model=_VOYAGE_MODEL,
+        )
+    return _embeddings
 
 
 # ── ChromaDB client (persistent, shared) ─────────────────────────────────────

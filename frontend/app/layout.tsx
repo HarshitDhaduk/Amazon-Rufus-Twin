@@ -28,7 +28,18 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        {/*
+          Skip link: the first tab stop on every page, visually hidden until
+          focused. Both pages open with a nav block, so without this a keyboard
+          user has to tab through it on every navigation to reach the content.
+          Targets the #main-content landmark rendered by each page.
+        */}
+        <a href="#main-content" className="skip-link">
+          Skip to main content
+        </a>
+        {children}
+      </body>
     </html>
   );
 }
